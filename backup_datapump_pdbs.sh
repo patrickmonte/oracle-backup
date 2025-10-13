@@ -4,11 +4,24 @@
 # ==============================================================================
 
 # --- Configuração ---
-export ORACLE_HOME=/u01/app/oracle/product/19.0.0/dbhome_1
-export ORACLE_SID=SEU_CDB_SID
+if [ -z "$ORACLE_HOME" ]; then
+    echo "ERRO: ORACLE_HOME não está definido."
+    exit 1
+fi
+
+if [ -z "$ORACLE_SID" ]; then
+    echo "ERRO: ORACLE_SID não está definido."
+    exit 1
+fi
+
 export PATH=$ORACLE_HOME/bin:$PATH
 
 NFS_MOUNT_POINT="/mnt/oracle_nfs_backup"
+if [ ! -d "${NFS_MOUNT_POINT}" ]; then
+    echo "ERRO: O ponto de montagem NFS ${NFS_MOUNT_POINT} não está acessível."
+    exit 1
+fi
+
 DATE_FORMAT=$(date +%Y%m%d)
 NFS_DEST_DIR="${NFS_MOUNT_POINT}/${ORACLE_SID}_DATAPUMP/${DATE_FORMAT}"
 
@@ -30,22 +43,22 @@ EOF
 )
 
 for PDB in ${PDB_LIST}; do
-    echo "Iniciando export do PDB: ${PDB}"
+    echo "$(date +%Y-%m-%d_%H:%M:%S) Iniciando export do PDB: ${PDB}"
     DUMP_FILE="${PDB}_${DATE_FORMAT}.dmp"
     LOG_FILE="${PDB}_${DATE_FORMAT}.log"
-    
+
     expdp system/sua_senha@${PDB} \
     FULL=Y \
     DIRECTORY=${ORACLE_DIRECTORY_NAME} \
     DUMPFILE=${DUMP_FILE} \
     LOGFILE=${LOG_FILE} \
     COMPRESSION=ALL
-    
+
     if [ $? -eq 0 ]; then
-        echo "Export do PDB ${PDB} concluído com sucesso."
+        echo "$(date +%Y-%m-%d_%H:%M:%S) Export do PDB ${PDB} concluído com sucesso."
     else
-        echo "ERRO no export do PDB ${PDB}. Verifique o log: ${LOG_FILE}"
+        echo "$(date +%Y-%m-%d_%H:%M:%S) ERRO no export do PDB ${PDB}. Verifique o log: ${LOG_FILE}"
     fi
 done
 
-echo "Processo de Data Pump finalizado."
+echo "$(date +%Y-%m-%d_%H:%M:%S) Processo de Data Pump finalizado."
