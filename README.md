@@ -2,6 +2,104 @@
 
 Este projeto fornece um conjunto de scripts para automatizar o backup de múltiplos Pluggable Databases (PDBs) em um ambiente Oracle Database 19c Enterprise. A solução realiza backups compactados, os transfere para um storage NFS e oferece um método simplificado para a restauração individual de PDBs.
 
+## Novo script Data Pump robusto
+
+O arquivo [backup_datapump_pdbs_pro.sh](/E:/Dev/db-oracle-backup/backup_datapump_pdbs_pro.sh) foi adicionado como uma versao mais completa e pronta para producao do fluxo de backup logico via Data Pump. Ele complementa os scripts anteriores com:
+
+* descoberta automatica de `ORACLE_HOME`, `ORACLE_SID`, CDB e PDBs ativos
+* configuracao via arquivo `.env`
+* lock de execucao com `flock`
+* retry automatico por PDB
+* log central consolidado e log do `expdp` por PDB
+* verificacao de espaco em disco antes da execucao
+* copia para NFS via `rsync`
+* notificacoes por e-mail e webhook
+* `dry-run`, `gzip` opcional e resumo final com metricas
+
+### Arquivos novos
+
+* Script principal: [backup_datapump_pdbs_pro.sh](/E:/Dev/db-oracle-backup/backup_datapump_pdbs_pro.sh)
+* Exemplo de configuracao: [.env.example](/E:/Dev/db-oracle-backup/.env.example)
+
+### Estrutura esperada
+
+```bash
+/backup/oracle/datapump/
+├── logs/
+├── dumps/
+│   ├── PDB1/
+│   ├── PDB2/
+├── archive/
+```
+
+### Principais funcoes do script
+
+* `discover_oracle_env`: encontra `ORACLE_HOME`, `ORACLE_SID` e ajusta `PATH`
+* `get_pdbs`: usa `PDB_LIST` quando definida ou consulta `v$pdbs`
+* `check_disk_space`: aborta quando o uso do filesystem excede o limite configurado
+* `export_one_pdb`: executa o `expdp` com retry, mede duracao, calcula tamanho e replica para NFS
+* `send_notifications`: dispara notificacoes de sucesso ou falha por e-mail e webhook
+* `write_summary`: gera um resumo consolidado com status por PDB
+
+### Como usar
+
+1. Copie [.env.example](/E:/Dev/db-oracle-backup/.env.example) para `.env`.
+2. Ajuste credenciais, caminhos, `ENV_TAG`, NFS e notificacoes.
+3. Garanta que o objeto Oracle `DATA_PUMP_DIR` aponte para um caminho acessivel pelo banco.
+4. Dê permissao de execucao:
+
+```bash
+chmod +x /caminho/para/backup_datapump_pdbs_pro.sh
+```
+
+5. Execute manualmente:
+
+```bash
+./backup_datapump_pdbs_pro.sh
+```
+
+### Dry-run
+
+Para validar a execucao sem acionar `expdp`, `rsync`, `gzip` ou notificacoes reais:
+
+```bash
+DRY_RUN=true ./backup_datapump_pdbs_pro.sh
+```
+
+### Exemplo de crontab
+
+```cron
+0 23 * * * /home/oracle/scripts/backup_datapump_pdbs_pro.sh >> /backup/oracle/datapump/logs/cron.log 2>&1
+```
+
+### Exemplo de `.env`
+
+```bash
+ORACLE_HOME=/u01/app/oracle/product/19.0.0/dbhome_1
+ORACLE_SID=CDB19C
+PDB_LIST=
+BASE_DIR=/backup/oracle/datapump
+NFS_MOUNT=/mnt/nfs_backup
+DATA_PUMP_USER=system
+DATA_PUMP_PASSWORD=change_me
+PARALLEL=4
+RETENTION_DAYS=7
+ENABLE_GZIP=false
+DRY_RUN=false
+ENV_TAG=PRD
+EMAIL_ENABLED=true
+EMAIL_TO=dba@example.com
+WEBHOOK_ENABLED=true
+WEBHOOK_URL=https://hooks.slack.com/services/change/me
+```
+
+### Observacoes operacionais
+
+* O script continua para os proximos PDBs mesmo se um deles falhar.
+* Em ambiente produtivo, prefira Oracle Wallet ou outro mecanismo seguro para as credenciais em vez de senha em texto puro.
+* O `expdp` usa `FULL=Y`, `COMPRESSION=ALL`, `PARALLEL` configuravel e nomes de dump por timestamp com `%U`.
+* O resumo final e salvo em `logs/backup_datapump_<timestamp>.summary`.
+
 ## Índice
 
 1.  [Visão Geral e Funcionalidades]
